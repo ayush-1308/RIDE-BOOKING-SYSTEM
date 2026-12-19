@@ -8,8 +8,13 @@ import com.rideshare.rideservice.model.RideStatus;
 import com.rideshare.rideservice.repository.RideRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -38,7 +43,7 @@ public class RideService {
         ride.setDropLongitude(rideRequest.getDropLongitude());
         ride.setDropAddress(rideRequest.getDropAddress());
         ride.setStatus(RideStatus.REQUESTED);
-        ride.setEstimatedFare(calculateEstimateFare(request));
+        ride.setEstimatedFare(calculateEstimateFare(rideRequest));
 
         Ride savedRide = rideRepository.save(ride);
 
@@ -66,6 +71,7 @@ public class RideService {
         return mapToResponse(savedRide);
     }
 
+    //this will be called by another service
     public void updateRideWithDriver(String rideId, String driverId) {
         Ride ride = rideRepository.findById(rideId)
                 .orElseThrow(() -> new RuntimeException("Ride not found!"));
@@ -94,4 +100,82 @@ public class RideService {
         return response;
     }
 
+    public @Nullable RideResponse startRide(String rideId) {
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new RuntimeException("Ride not found!"));
+        if(ride.getStatus() != RideStatus.ACCEPTED) {
+            throw new RuntimeException("Ride cannot be started! Current Status: {}" + ride.getStatus());
+        }
+
+        ride.setStatus(RideStatus.RIDE_STARTED);
+        ride.setStartedAt(LocalDateTime.now());
+        rideRepository.save(ride);
+
+        return mapToResponse(ride);
+    }
+
+    public @Nullable RideResponse completeRide(String rideId) {
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new RuntimeException("Ride not found!"));
+
+        if(ride.getStatus() != RideStatus.RIDE_STARTED) {
+            throw new RuntimeException("Ride cannot be completed! Current Status: {}" + ride.getStatus());
+        }
+
+        ride.setStatus(RideStatus.COMPLETED);
+        ride.setCompletedAt(LocalDateTime.now());
+        ride.setActualFare(ride.getEstimatedFare());
+        rideRepository.save(ride);
+
+        return mapToResponse(ride);
+    }
+
+    public @Nullable RideResponse cancelRide(String rideId) {
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new RuntimeException("Ride not found!"));
+
+        if(ride.getStatus() != RideStatus.RIDE_STARTED) {
+            throw new RuntimeException("Ride cannot be cancelled! Current Status: {}" + ride.getStatus());
+        }
+
+        ride.setStatus(RideStatus.CANCELLED);
+        rideRepository.save(ride);
+        return mapToResponse(ride);
+    }
+
+    public @Nullable RideResponse getRideById(String rideId) {
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new RuntimeException("Ride not found!"));
+
+        return mapToResponse(ride);
+    }
+
+    public @Nullable List<RideResponse> getRidesByRider(String riderId) {
+        return rideRepository.findByRiderIdOrderByCreatedAtDesc(riderId)
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    private double calculateEstimateFare(RideRequest request) {
+        // simplified Haversine distance calculation
+        double lat1 = Math.toRadians(request.getPickupLatitude());
+        double lon1 = Math.toRadians(request.getPickupLongitude());
+        double lat2 = Math.toRadians(request.getDropLatitude());
+        double lon2 = Math.toRadians(request.getDropLongitude());
+
+        double latDiff = lat2 - lat1;
+        double lonDiff = lon2 - lon1;
+
+        double a = Math.pow(Math.sin(latDiff / 2), 2)
+                + Math.cos(lat1) * Math.cos(lat2)
+                * Math.pow(Math.sin(lonDiff / 2), 2);
+
+        double c = 2 * Math.asin(Math.sqrt(a));
+        double distanceKm = 6371 * c;
+
+        //Base fare: 50Rs + 12Rs, perKm
+        double fare = 50 + (distanceKm * 12);
+        return Math.round(fare * 100.0) / 100.0;
+    }
 }
