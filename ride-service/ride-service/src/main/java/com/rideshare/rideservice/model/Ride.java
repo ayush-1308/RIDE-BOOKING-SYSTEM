@@ -1,6 +1,7 @@
 package com.rideshare.rideservice.model;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -19,13 +20,12 @@ import org.hibernate.annotations.UpdateTimestamp;
 public class Ride {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
     @Column(nullable = false)
     private String riderId;
 
-    @Column(nullable = false)
     private String driverId;
 
     @Column(nullable = false)

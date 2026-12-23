@@ -30,21 +30,39 @@ public class LocationService {
 
     public void updateDriverLocation(DriverLocationRequest driverLocationRequest) {
         log.info("Updating location for driver:{}", driverLocationRequest.getDriverId());
+        try {
+            //IMPORTANT: longitude first and latitude second
+            Point driverPoint = new Point(
+                    driverLocationRequest.getLongitude(),
+                    driverLocationRequest.getLatitude()
+            );
+            testRedis();
+            // this method gives access to all geospatial methods in java
+            redisTemplate.opsForGeo().add(
+                    DRIVERS_GEO_KEY,
+                    driverPoint,
+                    driverLocationRequest.getDriverId()
+            );
 
-        //IMPORTANT: longitude first and latitude second
-        Point driverPoint = new Point(
-                driverLocationRequest.getLongitude(),
-                driverLocationRequest.getLatitude()
-        );
+            log.info("location updated for driver: {}", driverLocationRequest.getDriverId());
+        } catch (Exception e) {
+            log.error("Error updating location for driver:{}", driverLocationRequest.getDriverId(), e);
+        }
 
-        // this method gives access to all geospatial methods in java
-        redisTemplate.opsForGeo().add(
-                DRIVERS_GEO_KEY,
-                driverPoint,
-                driverLocationRequest.getDriverId()
-        );
+    }
 
-        log.info("location updated for driver: {}", driverLocationRequest.getDriverId());
+    public void testRedis() {
+
+        redisTemplate.opsForValue().set("test:key", "Hello Redis");
+
+        String value = redisTemplate.opsForValue().get("test:key");
+
+        log.info("Redis test value: {}", value);
+
+        log.info("Redis connection: {}",
+                redisTemplate.getConnectionFactory()
+                        .getConnection()
+                        .ping());
     }
 
     /*
