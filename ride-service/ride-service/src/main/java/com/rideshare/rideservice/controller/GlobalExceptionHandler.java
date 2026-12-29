@@ -18,6 +18,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleValidationError(
             MethodArgumentNotValidException exception
     ) {
+        log.error("RuntimeException occurred", exception);
         Map<String, String> errors = new HashMap<>();
         exception.getBindingResult().getFieldErrors()
                 .forEach(error -> errors.put(error.getField(), error.getDefaultMessage()));

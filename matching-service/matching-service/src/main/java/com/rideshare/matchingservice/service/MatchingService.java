@@ -37,7 +37,7 @@ public class MatchingService {
     public void matchDriverForRide(RideRequestedEvent event) {
         List<NearByDriverResponse> nearByDrivers = locationServiceClient.getNearByDrivers(
                 event.getPickupLatitude(),
-                event.getDropLongitude(),
+                event.getPickupLongitude(),
                 DEFAULT_SEARCH_RADIUS
         );
 
@@ -64,8 +64,16 @@ public class MatchingService {
             bestDriverResponse.getDistanceInKm()
         );
 
-        kafkaTemplate.send(RIDE_MATCHED_TOPIC, event.getRideId(), rideMatchedEvent);
-        log.info("Ride matched event sent to topic");
+        kafkaTemplate.send(RIDE_MATCHED_TOPIC, event.getRideId(), rideMatchedEvent)
+                .whenComplete((result, exception) -> {
+                    if (exception != null) {
+                        log.error("Failed to publish ride matched event for ride {}",
+                                event.getRideId(), exception);
+                    } else {
+                        log.info("Ride matched event published successfully. Ride ID: {}",
+                                event.getRideId());
+                    }
+                });
     }
 
     private Optional<NearByDriverResponse> findBestDriver(List<NearByDriverResponse> nearByDrivers) {

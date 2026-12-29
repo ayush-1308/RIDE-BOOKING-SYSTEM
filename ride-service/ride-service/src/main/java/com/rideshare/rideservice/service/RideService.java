@@ -24,7 +24,7 @@ public class RideService {
     private final RideRepository rideRepository;
     private final KafkaTemplate<String, RideRequestedEvent> kafkaTemplate;
 
-    private static final String RIDE_REQUESTED_TOPIC = "ride_requested";
+    private static final String RIDE_REQUESTED_TOPIC = "ride.requested";
 
     /*
     * Create ride in DB with REQUESTED status
@@ -51,17 +51,29 @@ public class RideService {
         // Matching service will consume this and find nearest driver
 
         RideRequestedEvent event = new  RideRequestedEvent();
-        savedRide.setId(savedRide.getId());
-        savedRide.setRiderId(savedRide.getRiderId());
-        savedRide.setPickupLatitude(savedRide.getPickupLatitude());
-        savedRide.setPickupLongitude(savedRide.getPickupLongitude());
-        savedRide.setDropLatitude(savedRide.getDropLatitude());
-        savedRide.setDropLongitude(savedRide.getDropLongitude());
-        savedRide.setDropAddress(savedRide.getDropAddress());
-        savedRide.setPickupAddress(savedRide.getPickupAddress());
+        event.setRideId(savedRide.getId());
+        event.setRiderId(savedRide.getRiderId());
+        event.setPickupLatitude(savedRide.getPickupLatitude());
+        event.setPickupLongitude(savedRide.getPickupLongitude());
+        event.setDropLatitude(savedRide.getDropLatitude());
+        event.setDropLongitude(savedRide.getDropLongitude());
+        event.setDropAddress(savedRide.getDropAddress());
+        event.setPickupAddress(savedRide.getPickupAddress());
 
 
-        kafkaTemplate.send(RIDE_REQUESTED_TOPIC, savedRide.getId(), event);
+        // Step 3: Publish event
+        kafkaTemplate.send(
+                RIDE_REQUESTED_TOPIC,
+                savedRide.getId(),
+                event
+        ).whenComplete((result, exception) -> {
+            if (exception != null) {
+                log.error("Failed to publish ride event", exception);
+            } else {
+                log.info("Ride event published successfully. Ride ID: {}",
+                        savedRide.getId());
+            }
+        });
         log.info("Ride Request Sent to Kafka for ride: {}", savedRide.getId());
 
         //update status to MATCHING
@@ -83,6 +95,8 @@ public class RideService {
     public RideResponse mapToResponse(Ride ride) {
         RideResponse response = new RideResponse();
         response.setId(ride.getId());
+        response.setRiderId(ride.getRiderId());
+        response.setDriverId(ride.getDriverId());
         response.setPickupAddress(ride.getPickupAddress());
         response.setDropAddress(ride.getDropAddress());
         response.setPickupLatitude(ride.getPickupLatitude());
